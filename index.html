@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DockerForge</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #1e40af, #0f766e); padding: 30px; text-align: center; }
+        .header h1 { font-size: 2.5rem; color: white; }
+        .header p { color: #bfdbfe; margin-top: 8px; }
+        .container { max-width: 900px; margin: 40px auto; padding: 0 20px; }
+        .input-box { background: #1e293b; border-radius: 12px; padding: 30px; margin-bottom: 30px; }
+        .input-box input { width: 100%; padding: 14px; border-radius: 8px; border: 2px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 1rem; margin-bottom: 15px; }
+        .input-box input:focus { outline: none; border-color: #3b82f6; }
+        .btn { background: linear-gradient(135deg, #3b82f6, #0f766e); color: white; border: none; padding: 14px 30px; border-radius: 8px; font-size: 1rem; cursor: pointer; width: 100%; font-weight: bold; }
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .steps { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .step { background: #1e293b; border-radius: 8px; padding: 10px 16px; font-size: 0.85rem; border-left: 3px solid #334155; }
+        .step.active { border-left-color: #3b82f6; color: #93c5fd; }
+        .step.done { border-left-color: #10b981; color: #6ee7b7; }
+        .step.error { border-left-color: #ef4444; color: #fca5a5; }
+        .result-box { background: #1e293b; border-radius: 12px; padding: 30px; margin-bottom: 20px; }
+        .result-box h3 { margin-bottom: 15px; color: #93c5fd; }
+        pre { background: #0f172a; padding: 20px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.6; white-space: pre-wrap; }
+        .success-badge { background: #065f46; color: #6ee7b7; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; display: inline-block; margin-bottom: 15px; }
+        .error-badge { background: #7f1d1d; color: #fca5a5; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; display: inline-block; margin-bottom: 15px; }
+        .attempt { margin-bottom: 15px; border: 1px solid #334155; border-radius: 8px; overflow: hidden; }
+        .attempt-header { padding: 10px 15px; background: #334155; cursor: pointer; display: flex; justify-content: space-between; }
+        .attempt-body { padding: 15px; display: none; }
+        .attempt-body.open { display: block; }
+        .loading { text-align: center; padding: 40px; }
+        .spinner { width: 50px; height: 50px; border: 4px solid #334155; border-top-color: #3b82f6; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DockerForge</h1>
+        <p>AI-Powered Dockerfile Generator — Paste a GitHub URL and let the agent do the work</p>
+    </div>
+
+    <div class="container">
+        <div class="input-box">
+            <h2 style="margin-bottom:20px; color:#93c5fd;">Analyze a GitHub Repository</h2>
+            <input type="text" id="repoUrl" placeholder="https://github.com/username/repository" />
+            <button class="btn" onclick="analyzeRepo()" id="analyzeBtn">Generate Dockerfile</button>
+        </div>
+
+        <div id="statusSteps" class="steps" style="display:none;">
+            <div class="step" id="step1">Cloning Repo</div>
+            <div class="step" id="step2">Scanning Files</div>
+            <div class="step" id="step3">AI Generating Dockerfile</div>
+            <div class="step" id="step4">Building Image</div>
+            <div class="step" id="step5">Verifying Container</div>
+        </div>
+
+        <div id="loading" style="display:none;" class="loading">
+            <div class="spinner"></div>
+            <p id="loadingText">Cloning repository...</p>
+        </div>
+
+        <div id="results" style="display:none;"></div>
+    </div>
+
+    <script>
+        async function analyzeRepo() {
+            const url = document.getElementById('repoUrl').value.trim();
+            if (!url) { alert('Please enter a GitHub URL!'); return; }
+
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('statusSteps').style.display = 'flex';
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('results').style.display = 'none';
+
+            const steps = ['step1','step2','step3','step4','step5'];
+            const messages = ['Cloning repository...','Scanning file structure...','AI is generating Dockerfile...','Building Docker image...','Verifying container starts...'];
+            let stepIdx = 0;
+
+            document.getElementById(steps[0]).className = 'step active';
+            document.getElementById('loadingText').textContent = messages[0];
+
+            const interval = setInterval(() => {
+                if (stepIdx < steps.length - 1) {
+                    document.getElementById(steps[stepIdx]).className = 'step done';
+                    stepIdx++;
+                    document.getElementById(steps[stepIdx]).className = 'step active';
+                    document.getElementById('loadingText').textContent = messages[stepIdx];
+                }
+            }, 8000);
+
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ github_url: url })
+                });
+
+                clearInterval(interval);
+                steps.forEach(s => document.getElementById(s).className = 'step done');
+                document.getElementById('loading').style.display = 'none';
+
+                const text = await response.text();
+                let data;
+                try {
+                    data = JSON.parse(text);
+                } catch(e) {
+                    document.getElementById('results').style.display = 'block';
+                    document.getElementById('results').innerHTML = '<div class="result-box"><span class="error-badge">Server Error</span><pre>' + text + '</pre></div>';
+                    return;
+                }
+                displayResults(data);
+            } catch (err) {
+                clearInterval(interval);
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('results').style.display = 'block';
+                document.getElementById('results').innerHTML = '<div class="result-box"><span class="error-badge">Error</span><p>' + err.message + '</p></div>';
+            }
+
+            document.getElementById('analyzeBtn').disabled = false;
+        }
+
+        function displayResults(data) {
+            const results = document.getElementById('results');
+            results.style.display = 'block';
+
+            let html = '<div class="result-box">';
+            html += data.success ? '<span class="success-badge">Build Successful!</span>' : '<span class="error-badge">Build Failed after 3 attempts</span>';
+            html += '<h3>Build Attempts</h3>';
+
+            data.attempts.forEach(a => {
+                html += '<div class="attempt"><div class="attempt-header" onclick="toggle(\'attempt' + a.attempt + '\')"><span>Attempt ' + a.attempt + ' ' + (a.success ? '✅' : '❌') + '</span><span>▼</span></div><div class="attempt-body" id="attempt' + a.attempt + '"><h4 style="margin-bottom:8px;">Dockerfile:</h4><pre>' + escapeHtml(a.dockerfile) + '</pre><h4 style="margin:12px 0 8px;">Build Output:</h4><pre>' + escapeHtml(a.output.slice(-2000)) + '</pre></div></div>';
+            });
+
+            html += '</div>';
+
+            if (data.final_dockerfile) {
+                html += '<div class="result-box"><h3>Final Dockerfile</h3><pre>' + escapeHtml(data.final_dockerfile) + '</pre></div>';
+            }
+
+            results.innerHTML = html;
+        }
+
+        function toggle(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('open');
+        }
+
+        function escapeHtml(text) {
+            return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+    </script>
+</body>
+</html>
